@@ -5,12 +5,13 @@ MyIP CLI - 跨平台IP多功能查询工具
 """
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import os
 import socket
 import sys
-import json
 from datetime import datetime
+import time
 
 # 尝试导入可选库
 try:
@@ -18,12 +19,6 @@ try:
     REQUESTS_AVAILABLE = True
 except ImportError:
     REQUESTS_AVAILABLE = False
-
-try:
-    from requests import get as ipapi_get
-    REQUESTS_AVAILABLE = True
-except ImportError:
-    pass
 
 
 # ============ 核心功能实现 ============
@@ -55,16 +50,38 @@ def get_local_ip():
 
 
 def get_public_ip():
-    """通过多个API获取公网IP"""
+    """通过DNS获取公网IP (最快)"""
+    import subprocess
+
+    # 使用 DNS 查询方式，最快
+    methods = [
+        ("nslookup myip.opendns.com resolver1.opendns.com", "myip.opendns.com"),
+        ("nslookup whoami.akamai.com ns1.akamai.com", "whoami.akamai.com"),
+    ]
+
+    for cmd, _ in methods:
+        try:
+            result = subprocess.run(
+                cmd, shell=True, capture_output=True, text=True, timeout=3
+            )
+            # 解析 IP 地址
+            for line in result.stdout.split("\n"):
+                if "Address:" in line and "#" not in line:
+                    ip = line.split("Address:")[1].strip()
+                    if ip and ip[0].isdigit():
+                        return ip
+        except Exception:
+            continue
+
+    # 备用: API 方式
     apis = [
         ("https://api.ipify.org?format=json", "ip"),
-        ("https://api.my-ip.io/v2/ip.json", "ip"),
         ("https://ipapi.co/json/", "ip"),
     ]
 
     for url, key in apis:
         try:
-            resp = requests.get(url, timeout=5)
+            resp = requests.get(url, timeout=3)
             data = resp.json()
             return data.get(key)
         except Exception:
@@ -73,43 +90,42 @@ def get_public_ip():
     return None
 
 
-def query_ip_info(ip: str = None):
-    """查询IP详细信息"""
-    target = ip if ip else get_public_ip()
-    if not target:
-        return {"error": "无法获取公网IP"}
+# def query_ip_info(ip: str = None):
+#     """查询IP详细信息"""
+#     target = ip if ip else get_public_ip()
+#     if not target:
+#         return {"error": "无法获取公网IP"}
 
-    # 使用 ipapi.co 的免费API
-    url = f"https://ipapi.co/{target}/json/"
+#     url = f"https://ipapi.co/{target}/json/"
 
-    try:
-        resp = requests.get(url, timeout=10)
-        data = resp.json()
+#     try:
+#         resp = requests.get(url, timeout=10)
+#         data = resp.json()
 
-        result = {
-            "ip": data.get("ip"),
-            "version": data.get("ip_version"),
-            "city": data.get("city"),
-            "region": data.get("region"),
-            "country": data.get("country"),
-            "country_code": data.get("country_code"),
-            "continent_code": data.get("continent_code"),
-            "latitude": data.get("latitude"),
-            "longitude": data.get("longitude"),
-            "timezone": data.get("timezone"),
-            "offset": data.get("utc_offset"),
-            "isp": data.get("org"),
-            "asn": data.get("asn"),
-            "currency": data.get("currency"),
-            "currency_name": data.get("currency_name"),
-        }
-        return result
-    except Exception as e:
-        return {"error": str(e)}
+#         result = {
+#             "ip": data.get("ip"),
+#             "version": data.get("ip_version"),
+#             "city": data.get("city"),
+#             "region": data.get("region"),
+#             "country": data.get("country"),
+#             "country_code": data.get("country_code"),
+#             "continent_code": data.get("continent_code"),
+#             "latitude": data.get("latitude"),
+#             "longitude": data.get("longitude"),
+#             "timezone": data.get("timezone"),
+#             "offset": data.get("utc_offset"),
+#             "isp": data.get("org"),
+#             "asn": data.get("asn"),
+#             "currency": data.get("currency"),
+#             "currency_name": data.get("currency_name"),
+#         }
+#         return result
+#     except Exception as e:
+#         return {"error": str(e)}
 
 
 def check_dns():
-    """检查常用DNS服务器状态"""
+    """检查常用DNS服务器状态 (并行)"""
     dns_servers = {
         "Google": ("8.8.8.8", "8.8.8.8"),
         "Cloudflare": ("1.1.1.1", "1.1.1.1"),
@@ -118,22 +134,32 @@ def check_dns():
         "AliDNS": ("223.6.6.6", "223.6.6.6"),
     }
 
-    results = {}
-    for name, (primary, _) in dns_servers.items():
+    def _check_one(name, primary):
+        """检测单个DNS服务器"""
         try:
             s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             s.settimeout(3)
             s.connect((primary, 53))
             s.close()
-            results[name] = "✓ 可用"
+            return (name, "✓ 可用")
         except Exception:
-            results[name] = "✗ 不可用"
+            return (name, "✗ 不可用")
+
+    results = {}
+    with ThreadPoolExecutor(max_workers=5) as executor:
+        futures = [
+            executor.submit(_check_one, name, primary)
+            for name, (primary, _) in dns_servers.items()
+        ]
+        for future in as_completed(futures):
+            name, status = future.result()
+            results[name] = status
 
     return results
 
 
 def check_connectivity():
-    """检查网络可用性"""
+    """检查网络可用性 (并行)"""
     targets = [
         ("Google", "https://www.google.com"),
         ("GitHub", "https://github.com"),
@@ -141,13 +167,21 @@ def check_connectivity():
         ("Baidu", "https://www.baidu.com"),
     ]
 
-    results = {}
-    for name, url in targets:
+    def _check_one(name, url):
+        """检测单个网站"""
         try:
-            resp = requests.get(url, timeout=5, allow_redirects=True)
-            results[name] = f"✓ ({resp.status_code})" if resp.status_code < 500 else f"✗ ({resp.status_code})"
+            resp = requests.get(url, timeout=2, allow_redirects=True)
+            status = f"✓ ({resp.status_code})" if resp.status_code < 500 else f"✗ ({resp.status_code})"
+            return (name, status)
         except Exception:
-            results[name] = "✗ 失败"
+            return (name, "✗ 失败")
+
+    results = {}
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        futures = [executor.submit(_check_one, name, url) for name, url in targets]
+        for future in as_completed(futures):
+            name, status = future.result()
+            results[name] = status
 
     return results
 
@@ -229,7 +263,7 @@ def cmd_public(args):
         print(format_table({"public_ip": ip}, "🌐 公网 IP"))
 
 
-def cmd_info(args):
+# def cmd_info(args):
     """IP信息查询"""
     info = query_ip_info(args.ip)
     if args.json:
@@ -285,11 +319,6 @@ def cmd_all(args):
         print(format_table({"public_ip": public_ip}, "🌐 公网 IP"))
         print()
 
-        # IP详细信息
-        ip_info = query_ip_info()
-        print(format_table(ip_info, "ℹ️  IP 详细信息"))
-        print()
-
     # DNS
     dns_results = check_dns()
     print(format_table(dns_results, "🔌 DNS 检测"))
@@ -318,8 +347,6 @@ def main():
 示例:
   myip local                 查看本地IP
   myip public               查看公网IP
-  myip info                 查看公网IP详细信息
-  myip info 8.8.8.8         查看指定IP信息
   myip dns                  检测DNS
   myip connect              检测网络连通性
   myip resolve github.com  域名解析
@@ -328,32 +355,39 @@ def main():
     )
 
     parser.add_argument("-j", "--json", action="store_true", help="JSON格式输出")
-    parser.add_argument("-v", "--version", action="version", version="%(prog)s 1.0.0")
+    parser.add_argument("-v", "--version", action="version", version="%(prog)s 1.1.0")
 
     subparsers = parser.add_subparsers(dest="command", help="可用命令")
 
     # local
     p_local = subparsers.add_parser("local", help="查看本地IP")
+    p_local.add_argument("-j", "--json", action="store_true", help="JSON格式输出")
 
     # public
     p_public = subparsers.add_parser("public", help="查看公网IP")
+    p_public.add_argument("-j", "--json", action="store_true", help="JSON格式输出")
 
-    # info
-    p_info = subparsers.add_parser("info", help="查看IP详细信息")
-    p_info.add_argument("ip", nargs="?", help="要查询的IP地址")
+    # info (暂时禁用)
+    # p_info = subparsers.add_parser("info", help="查看IP详细信息")
+    # p_info.add_argument("ip", nargs="?", help="要查询的IP地址")
+    # p_info.add_argument("-j", "--json", action="store_true", help="JSON格式输出")
 
     # dns
     p_dns = subparsers.add_parser("dns", help="检测DNS服务器")
+    p_dns.add_argument("-j", "--json", action="store_true", help="JSON格式输出")
 
     # connect
     p_connect = subparsers.add_parser("connect", help="检测网络连通性")
+    p_connect.add_argument("-j", "--json", action="store_true", help="JSON格式输出")
 
     # resolve
     p_resolve = subparsers.add_parser("resolve", help="域名解析")
     p_resolve.add_argument("domain", help="要解析的域名")
+    p_resolve.add_argument("-j", "--json", action="store_true", help="JSON格式输出")
 
     # all
     p_all = subparsers.add_parser("all", help="完整检测")
+    p_all.add_argument("-j", "--json", action="store_true", help="JSON格式输出")
 
     args = parser.parse_args()
 
@@ -365,7 +399,6 @@ def main():
         commands = {
             "local": cmd_local,
             "public": cmd_public,
-            "info": cmd_info,
             "dns": cmd_dns,
             "connect": cmd_connect,
             "resolve": cmd_resolve,
