@@ -1,6 +1,6 @@
 [project]
-name = "myip-cli"
-version = "1.0.0"
+name = "ipdisp"
+version = "1.1.0"
 description = "跨平台IP多功能查询工具"
 requires-python = ">=3.8"
 dependencies = [
@@ -8,7 +8,7 @@ dependencies = [
 ]
 
 [project.scripts]
-myip = "myip.__main__:main"
+ipdisp = "myip.__main__:main"
 
 [build-system]
 requires = ["setuptools>=61.0"]

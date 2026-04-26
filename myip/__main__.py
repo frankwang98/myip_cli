@@ -170,7 +170,7 @@ def check_connectivity():
     def _check_one(name, url):
         """检测单个网站"""
         try:
-            resp = requests.get(url, timeout=2, allow_redirects=True)
+            resp = requests.get(url, timeout=3, allow_redirects=True)
             status = f"✓ ({resp.status_code})" if resp.status_code < 500 else f"✗ ({resp.status_code})"
             return (name, status)
         except Exception:
@@ -340,17 +340,17 @@ def main():
         sys.exit(1)
 
     parser = argparse.ArgumentParser(
-        prog="myip",
+        prog="ipdisp",
         description="MyIP CLI - 跨平台IP多功能查询工具",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 示例:
-  myip local                 查看本地IP
-  myip public               查看公网IP
-  myip dns                  检测DNS
-  myip connect              检测网络连通性
-  myip resolve github.com  域名解析
-  myip all                  完整检测
+  ipdisp local                 查看本地IP
+  ipdisp public               查看公网IP
+  ipdisp dns                  检测DNS
+  ipdisp connect              检测网络连通性
+  ipdisp resolve github.com  域名解析
+  ipdisp all                  完整检测
         """
     )
 

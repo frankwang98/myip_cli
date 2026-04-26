@@ -1,8 +1,8 @@
 from setuptools import setup, find_packages
 
 setup(
-    name="myip-cli",
-    version="1.0.0",
+    name="ipdisp",
+    version="1.1.0",
     description="跨平台IP多功能查询工具",
     author="MyIP CLI Team",
     python_requires=">=3.8",
@@ -18,7 +18,7 @@ setup(
     },
     entry_points={
         "console_scripts": [
-            "myip=myip.__main__:main",
+            "ipdisp=myip.__main__:main",
         ],
     },
     classifiers=[
