@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-MyIP CLI - 跨平台IP多功能查询工具
+ipdisp - 跨平台IP多功能查询工具
 支持: Windows / Linux / macOS
 """
 

@@ -1,18 +1,25 @@
 [project]
 name = "ipdisp"
-version = "1.1.0"
-description = "跨平台IP多功能查询工具"
+version = "1.2.0"
+description = "跨平台 IP 地址查询工具"
+readme = "README.md"
 requires-python = ">=3.8"
+license = {text = "MIT"}
+authors = [{name = "frank"}]
+keywords = ["ip", "network", "dns", "cli"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+]
+
 dependencies = [
     "requests>=2.28.0",
 ]
 
 [project.scripts]
-ipdisp = "myip.__main__:main"
+ipdisp = "ipdisp.__main__:main"
 
 [build-system]
 requires = ["setuptools>=61.0"]
 build-backend = "setuptools.build_meta"
-
-[tool.uv]
-precision = 0.001
