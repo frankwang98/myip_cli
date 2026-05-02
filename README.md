@@ -6,7 +6,7 @@
 
 ```bash
 # 方式1: 通过 pip 安装
-pip install myip-cli
+pip install ipdisp
 
 # 方式2: 直接运行
 python -m myip [命令]
